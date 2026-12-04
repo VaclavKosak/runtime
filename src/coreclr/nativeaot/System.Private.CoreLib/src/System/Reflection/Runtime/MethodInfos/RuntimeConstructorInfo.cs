@@ -107,37 +107,23 @@ namespace System.Reflection.Runtime.MethodInfos
         public abstract override object Invoke(BindingFlags invokeAttr, Binder? binder, object?[]? parameters, CultureInfo? culture);
 
         [DebuggerGuidedStepThrough]
-        public sealed override object Invoke(object? obj, BindingFlags invokeAttr, Binder? binder, object?[]? parameters, CultureInfo? culture)
+        public sealed override object? Invoke(object? obj, BindingFlags invokeAttr, Binder? binder, object?[]? parameters, CultureInfo? culture)
         {
             parameters ??= Array.Empty<object>();
-            MethodBaseInvoker methodInvoker;
-            try
+            MethodBaseInvoker? methodInvoker = _lazyMethodInvoker;
+            if (methodInvoker is null)
             {
-                methodInvoker = this.MethodInvoker;
-            }
-            catch (Exception)
-            {
-                //
-                // Project N compat note: On the desktop, ConstructorInfo.Invoke(Object[]) specifically forbids invoking static constructors (and
-                // for us, that check is embedded inside the MethodInvoker property call.) Howver, MethodBase.Invoke(Object, Object[]) allows it. This was
-                // probably an oversight on the desktop. We choose not to support this loophole on Project N for the following reasons:
-                //
-                //  1. The Project N toolchain aggressively replaces static constructors with static initialization data whenever possible.
-                //     So the static constructor may no longer exist.
-                //
-                //  2. Invoking the static constructor through Reflection is not very useful as it invokes the static constructor whether or not
-                //     it was already run. Since static constructors are specifically one-shot deals, this will almost certainly mess up the
-                //     type's internal assumptions.
-                //
-
-                if (this.IsStatic)
+                // Invoking of static constructors using MethodBase.Invoke is disallowed in Native AOT.
+                // Trimming does not guarantee existence of class constructors.
+                if (IsStatic && !ContainsGenericParameters)
                     throw new PlatformNotSupportedException(SR.Acc_NotClassInit);
-                throw;
+
+                methodInvoker = MethodInvoker;
             }
 
             object? result = methodInvoker.Invoke(obj, parameters, binder, invokeAttr, culture);
             DebugAnnotations.PreviousCallContainsDebuggerStepInCode();
-            return result!;
+            return result;
         }
 
         internal abstract override MethodBase MetadataDefinitionMethod { get; }
@@ -212,7 +198,18 @@ namespace System.Reflection.Runtime.MethodInfos
 
         protected abstract RuntimeParameterInfo[] RuntimeParameters { get; }
 
-        protected abstract MethodBaseInvoker UncachedMethodInvoker { get; }
+        private MethodBaseInvoker UncachedMethodInvoker
+        {
+            get
+            {
+                if (ContainsGenericParameters)
+                    throw new MemberAccessException(SR.Format(SR.Acc_CreateGenericEx, DeclaringType));
+
+                return CreateMethodInvoker();
+            }
+        }
+
+        protected abstract MethodBaseInvoker CreateMethodInvoker();
 
         private volatile MethodBaseInvoker _lazyMethodInvoker;
         private volatile RuntimeType[]? _lazyArgumentTypes;

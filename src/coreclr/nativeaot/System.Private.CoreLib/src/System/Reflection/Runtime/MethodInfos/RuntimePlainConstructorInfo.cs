@@ -155,26 +155,20 @@ namespace System.Reflection.Runtime.MethodInfos
 
         private Signature Signature => _lazySignature ??= _common.GetSignature(Array.Empty<RuntimeTypeInfo>());
 
-        protected sealed override MethodBaseInvoker UncachedMethodInvoker
+        protected sealed override MethodBaseInvoker CreateMethodInvoker()
         {
-            get
-            {
-                if (_common.DefiningTypeInfo.IsAbstract)
-                    throw new MemberAccessException(SR.Format(SR.Acc_CreateAbstEx, _common.DefiningTypeInfo.FullName));
+            if (this.IsStatic)
+                throw new MemberAccessException(SR.Acc_NotClassInit);
 
-                if (this.IsStatic)
-                    throw new MemberAccessException(SR.Acc_NotClassInit);
-
-                MethodBaseInvoker invoker = this.GetCustomMethodInvokerIfNeeded();
-                if (invoker != null)
-                    return invoker;
-
-                invoker = _common.GetUncachedMethodInvoker(Array.Empty<RuntimeTypeInfo>(), this, out Exception exception);
-                if (invoker == null)
-                    throw exception;
-
+            MethodBaseInvoker invoker = this.GetCustomMethodInvokerIfNeeded();
+            if (invoker != null)
                 return invoker;
-            }
+
+            invoker = _common.GetUncachedMethodInvoker(Array.Empty<RuntimeTypeInfo>(), this, out Exception exception);
+            if (invoker == null)
+                throw exception;
+
+            return invoker;
         }
 
         private volatile RuntimeParameterInfo[] _lazyParameters;

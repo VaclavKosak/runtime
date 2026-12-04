@@ -471,14 +471,19 @@ namespace System.Reflection.Tests
             Assert.Null(obj);
         }
 
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNativeAot))]
+        public void Invoke_StaticConstructor_ThrowsPlatformNotSupportedException()
+        {
+            ConstructorInfo constructor = typeof(ClassWithStaticConstructor).TypeInitializer!;
+            Assert.Throws<PlatformNotSupportedException>(() => constructor.Invoke(null, null));
+            Assert.Throws<PlatformNotSupportedException>(() => constructor.Invoke(new object(), new object[] { 1 }));
+        }
+
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsInvokingStaticConstructorsSupported))]
         public void Invoke_StaticConstructorMultipleTimes()
         {
             ConstructorInfo[] constructors = GetConstructors(typeof(ClassWithStaticConstructorThatIsCalledMultipleTimesViaReflection));
             Assert.Equal(1, constructors.Length);
-            // The first time the static cctor is called, it should run the cctor twice
-            // Once to initialize run the cctor as a cctor
-            // The second to run it as a method which is invoked.
             Assert.Equal(0, ClassWithStaticConstructorThatIsCalledMultipleTimesViaReflection.VisibleStatics.s_cctorCallCount);
             object obj = constructors[0].Invoke(null, new object[] { });
             Assert.Null(obj);
